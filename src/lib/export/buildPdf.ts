@@ -3,6 +3,8 @@ import type { PDFImage, PDFPage } from 'pdf-lib'
 import fontkit from '@pdf-lib/fontkit'
 import { inDrawOrder, kindOf } from '../../features/registry'
 import { createFontResolver } from './fonts'
+import { splitRedacted } from './redacted'
+import { scrubPage } from './scrub'
 import { apply, invert, rectToPdfWith, viewTransform } from './transform'
 import type { Matrix, ViewBox } from './transform'
 import { totalRotation } from '../../types'
@@ -42,14 +44,23 @@ export interface ExportOptions {
   onProgress?: (message: string, fraction: number) => void
 }
 
+/** Pages whose form widgets were removed while cutting them from the rest. */
+export interface CleanedPages {
+  pageIds: Set<string>
+  /** `${pageId}\n${field name}` for values already painted into the page */
+  filled: Set<string>
+}
+
 /** Hooks other features install so buildPdf stays free of their imports. */
 export interface ExportPlugins {
   /** page ids whose content must be rasterised (redaction) */
   rasterizePages?: (state: ExportState, pageIds: string[]) => string[]
+  /** `flattened` is a one-page PDF of everything the redactions may cover */
   rasterize?: (
     state: ExportState,
     page: Page,
     dpi: number,
+    flattened: Uint8Array,
   ) => Promise<{ bytes: Uint8Array; mime: 'image/png' | 'image/jpeg' } | null>
   applyForms?: (
     doc: PDFDocument,
@@ -57,6 +68,7 @@ export interface ExportPlugins {
     mode: 'inplace' | 'rebuild',
     ctxForPage: (pageId: string) => ExportCtx | null,
     flatten: boolean,
+    cleaned?: CleanedPages,
   ) => Promise<void>
   drawDecorations?: (state: ExportState, ctx: ExportCtx, index: number, total: number) => Promise<void>
   embedImage?: (doc: PDFDocument, assetId: string) => Promise<PDFImage | null>
@@ -83,10 +95,21 @@ export function unrotatedSize(page: Page): { width: number; height: number } {
     : { width: page.width, height: page.height }
 }
 
+/** True when some page of the source is not carried into the output as itself. */
+function leavesPagesOut(state: ExportState, docId: string, pages: Page[]): boolean {
+  const shown = new Set<number>()
+  for (const p of pages) {
+    if (p.source.kind === 'pdf' && p.source.docId === docId) shown.add(p.source.pageIndex)
+  }
+  return shown.size < state.sources[docId].pageCount
+}
+
 /**
  * In-place keeps the original document object (and with it the AcroForm,
  * outlines and metadata). It is only possible while every page still comes
- * from the one source document and nothing has to be rasterised.
+ * from the one source document, none has been left out and nothing has to be
+ * rasterised: an object pdf-lib has loaded is written even when its page was
+ * removed.
  */
 export function chooseStrategy(state: ExportState, pageIds: string[]): ExportStrategy {
   const pages = state.pages.filter((p) => pageIds.includes(p.id))
@@ -96,6 +119,7 @@ export function chooseStrategy(state: ExportState, pageIds: string[]): ExportStr
     docIds.add(p.source.docId)
   }
   if (docIds.size !== 1) return 'rebuild'
+  if (leavesPagesOut(state, [...docIds][0], pages)) return 'rebuild'
   const redacted = plugins.rasterizePages?.(state, pageIds) ?? []
   return redacted.length ? 'rebuild' : 'inplace'
 }
@@ -108,6 +132,7 @@ interface Assembled {
   out: PDFDocument
   pdfPageFor: Map<string, PDFPage>
   strategy: ExportStrategy
+  cleaned: CleanedPages
 }
 
 async function assemble(
@@ -115,6 +140,7 @@ async function assemble(
   pageIds: string[],
   strategy: ExportStrategy,
   opts: ExportOptions,
+  cleanAll: boolean,
 ): Promise<Assembled> {
   const order = pageIds
     .map((id) => state.pages.find((p) => p.id === id))
@@ -122,6 +148,7 @@ async function assemble(
 
   const rasterIds = new Set(plugins.rasterizePages?.(state, pageIds) ?? [])
   const pdfPageFor = new Map<string, PDFPage>()
+  const cleaned: CleanedPages = { pageIds: new Set(), filled: new Set() }
 
   if (strategy === 'inplace') {
     const docId = (order[0].source as { docId: string }).docId
@@ -145,12 +172,13 @@ async function assemble(
     for (let i = out.getPageCount() - 1; i >= 0; i--) out.removePage(i)
     for (const page of chosen) out.addPage(page)
     applyRotations(order, pdfPageFor)
-    return { out, pdfPageFor, strategy }
+    return { out, pdfPageFor, strategy, cleaned }
   }
 
   const out = await PDFDocument.create()
-  const loaded = new Map<string, PDFDocument>()
+  const loaded = new Map<string, { doc: PDFDocument; filled: Map<number, Set<string>> | null }>()
   const dpi = opts.redactDpi ?? 200
+  const copied = order.filter((p) => !rasterIds.has(p.id))
 
   for (let i = 0; i < order.length; i++) {
     const page = order[i]
@@ -161,38 +189,93 @@ async function assemble(
       const pdfPage = out.addPage([size.width, size.height])
       pdfPageFor.set(page.id, pdfPage)
       if (rasterIds.has(page.id) && plugins.rasterize) {
-        const raster = await plugins.rasterize(state, page, dpi)
-        if (raster) {
-          const img =
-            raster.mime === 'image/png'
-              ? await out.embedPng(raster.bytes)
-              : await out.embedJpg(raster.bytes)
-          // The raster already shows the page at its display rotation, so the
-          // new page carries no rotation of its own.
-          pdfPage.setSize(page.width, page.height)
-          pdfPage.drawImage(img, { x: 0, y: 0, width: page.width, height: page.height })
+        const flattened = await flattenPage(state, page)
+        const raster = await plugins.rasterize(state, page, dpi, flattened)
+        // A blank page in its place would pass for a finished redaction.
+        if (!raster) {
+          throw new Error(
+            `Page ${i + 1} could not be turned into a picture, so it could not be redacted. Nothing was downloaded.`,
+          )
         }
+        const img =
+          raster.mime === 'image/png'
+            ? await out.embedPng(raster.bytes)
+            : await out.embedJpg(raster.bytes)
+        // The raster already shows the page at its display rotation, so the
+        // new page carries no rotation of its own.
+        pdfPage.setSize(page.width, page.height)
+        pdfPage.drawImage(img, { x: 0, y: 0, width: page.width, height: page.height })
       }
       continue
     }
 
     const src = state.sources[page.source.docId]
     if (!src) continue
-    let doc = loaded.get(page.source.docId)
-    if (!doc) {
-      doc = await loadSourceDoc(src)
-      loaded.set(page.source.docId, doc)
+    const docId = page.source.docId
+    let source = loaded.get(docId)
+    if (!source) {
+      const doc = await loadSourceDoc(src)
+      const clean = cleanAll || leavesPagesOut(state, docId, copied)
+      source = { doc, filled: clean ? cleanSource(state, doc, docId, copied) : null }
+      loaded.set(docId, source)
     }
-    const [copy] = await out.copyPages(doc, [page.source.pageIndex])
+    const [copy] = await out.copyPages(source.doc, [page.source.pageIndex])
     out.addPage(copy)
     pdfPageFor.set(page.id, copy)
+    if (source.filled) {
+      cleaned.pageIds.add(page.id)
+      for (const field of source.filled.get(page.source.pageIndex) ?? []) {
+        cleaned.filled.add(`${page.id}\n${field}`)
+      }
+    }
   }
 
-  applyRotations(
-    order.filter((p) => !rasterIds.has(p.id)),
-    pdfPageFor,
+  applyRotations(copied, pdfPageFor)
+  return { out, pdfPageFor, strategy, cleaned }
+}
+
+/** Cut every page of a source that is being kept loose from the ones that are not. */
+function cleanSource(
+  state: ExportState,
+  doc: PDFDocument,
+  docId: string,
+  copied: Page[],
+): Map<number, Set<string>> {
+  const filled = new Map<number, Set<string>>()
+  for (const page of copied) {
+    if (page.source.kind !== 'pdf' || page.source.docId !== docId) continue
+    const index = page.source.pageIndex
+    if (filled.has(index)) continue
+    filled.set(
+      index,
+      scrubPage(doc, index, {
+        formValues: state.formValues,
+        knownFields: () => new Set((state.formFields[page.id] ?? []).map((f) => f.name)),
+      }),
+    )
+  }
+  return filled
+}
+
+/**
+ * One page as it looks under its redactions: the original, its filled fields,
+ * its edited text and whatever was added before a redaction. This is only ever
+ * pictured; none of it reaches the download.
+ */
+function flattenPage(state: ExportState, page: Page): Promise<Uint8Array> {
+  const { covered } = splitRedacted(state, page.id)
+  const fields = state.formFields[page.id]
+  return writePdf(
+    {
+      ...state,
+      pages: [page],
+      elements: covered,
+      formFields: fields ? { [page.id]: fields } : {},
+      decorations: {},
+    },
+    { pageIds: [page.id], flattenForms: true },
+    true,
   )
-  return { out, pdfPageFor, strategy }
 }
 
 function applyRotations(order: Page[], pdfPageFor: Map<string, PDFPage>): void {
@@ -252,17 +335,23 @@ function makeCtx(
 }
 
 /** Write the edited PDF. */
-export async function buildPdf(
+export function buildPdf(state: ExportState, opts: ExportOptions = {}): Promise<Uint8Array> {
+  return writePdf(state, opts, false)
+}
+
+/** `cleanAll` builds a new file with every page cut down, whatever is left out. */
+async function writePdf(
   state: ExportState,
-  opts: ExportOptions = {},
+  opts: ExportOptions,
+  cleanAll: boolean,
 ): Promise<Uint8Array> {
   const pageIds = opts.pageIds?.length
     ? opts.pageIds
     : state.pages.map((p) => p.id)
   if (!pageIds.length) throw new Error('No pages to export.')
 
-  const strategy = chooseStrategy(state, pageIds)
-  const { out, pdfPageFor } = await assemble(state, pageIds, strategy, opts)
+  const strategy = cleanAll ? 'rebuild' : chooseStrategy(state, pageIds)
+  const { out, pdfPageFor, cleaned } = await assemble(state, pageIds, strategy, opts, cleanAll)
   out.registerFontkit(fontkit)
 
   const resolver = createFontResolver(out, {
@@ -301,13 +390,25 @@ export async function buildPdf(
       out,
       state,
       strategy,
-      (pageId) => ctxByPage.get(pageId) ?? null,
+      // A pictured page already shows its values, under the black boxes.
+      (pageId) => (rasterIds.has(pageId) ? null : (ctxByPage.get(pageId) ?? null)),
       !!opts.flattenForms,
+      cleaned,
     )
+  }
+
+  // On a pictured page only what sits on top of the redactions is still drawn.
+  const pictured = new Set<EditorElement>()
+  for (const pageId of rasterIds) {
+    const { onTop } = splitRedacted(state, pageId)
+    for (const el of state.elements) {
+      if (el.pageId === pageId && !onTop.includes(el)) pictured.add(el)
+    }
   }
 
   const byPage = new Map<string, EditorElement[]>()
   for (const el of inDrawOrder(state.elements)) {
+    if (pictured.has(el)) continue
     const list = byPage.get(el.pageId)
     if (list) list.push(el)
     else byPage.set(el.pageId, [el])

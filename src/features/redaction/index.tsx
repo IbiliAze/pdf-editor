@@ -27,6 +27,7 @@ function RedactView({ el, ctx }: { el: RedactElement; ctx: RenderCtx }) {
 
 const redactKind: ElementKind<RedactElement> = {
   type: 'redact',
+  redacts: true,
   // Redactions are burned into the raster, so nothing draws them at export.
   layer: 0,
   render: (el, ctx) => <RedactView el={el} ctx={ctx} />,
@@ -96,7 +97,7 @@ registerFeature({
       group: 'annotate',
       order: 50,
       behaviour: redactTool,
-      hint: 'Drag over anything that must be removed. Redacted pages are exported as images, so the hidden content is gone from the file and the rest of that page stops being selectable text.',
+      hint: 'Drag over anything that must be removed. Redacted pages are exported as images without what is under the box, so the rest of that page stops being selectable text. The same words elsewhere stay until you mark them too.',
     },
   ],
 })

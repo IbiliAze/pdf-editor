@@ -5,9 +5,10 @@
 # Eight Mile PDF
 
 A PDF editor that runs in the browser. Your file is opened, edited and written
-locally — it is never uploaded. Downloading requires a confirmed account, and
-only your email address, your news preference and a record of each download
-reach the server.
+locally — it is never uploaded. Downloading requires a confirmed account. The
+server keeps the email address, a password hash, the news preference, the signup
+source, timestamps, each session's IP address and user agent, and each
+download's file name, page count and size.
 
 - **URL:** https://pdf-editor.eightmile.co.uk
 
@@ -66,13 +67,16 @@ removed; they are remembered in your browser for reuse.
 
 **Forms.** Fillable fields are detected and overlaid with real inputs. The
 export updates the document's own form, so the result is still fillable, or
-flattens it if you ask.
+flattens it if you ask. A download that has to be written as a new file (merge,
+blank page, deleted or extracted pages, redaction) may not stay fillable.
 
 **Redaction.** Covering something leaves it in the file, where it is still
-selectable and searchable. *Redact* removes it: the page is rendered to an
-image with the marked areas painted out and written as a new page, so the
-content is not in the file at all. The cost is that text on that page stops
-being selectable.
+selectable and searchable. *Redact* removes it: the page, with its filled
+fields, edited text and anything added before the box, is rendered to an image
+with the marked areas painted out and written as a new page in a new file, so
+what was under the marks is not in it. The cost is that text on that page stops
+being selectable. The same words anywhere that was not marked stay, and fonts
+shared with other pages can still show which characters were used.
 
 **Find.** Search every page, step through matches, and highlight or redact all
 of them at once.
@@ -82,7 +86,9 @@ page range and previewed live. The download dialog adds a page range, form
 flattening, and password protection.
 
 Password-protected files can be opened: the password is used in your browser to
-decrypt the bytes and is never sent anywhere.
+decrypt the bytes and is never sent anywhere. A file that opens without one but
+is encrypted to restrict printing or copying is decrypted the same way, and the
+download does not carry the restriction.
 
 ## How text editing works
 
@@ -172,13 +178,19 @@ reordering, duplicating and merging are ordinary data changes.
 
 Export picks one of two strategies:
 
-- **In place** when every page comes from one file and nothing needs
-  rasterising. The original document object is kept, so its AcroForm, outlines
-  and metadata survive.
+- **In place** when every page comes from one file, none has been left out and
+  nothing needs rasterising. The original document object is kept, so its
+  AcroForm, outlines and metadata survive.
 - **Rebuild** otherwise. `copyPages` does not bring the catalog across, so form
   values are drawn as content instead. A redacted page is never copied at all:
-  a fresh page is created for the raster, which is what guarantees the original
-  content is gone.
+  a fresh page is created for the raster.
+
+`copyPages` takes everything a page can reach. So whenever a page is redacted,
+deleted or not extracted, every page that is kept from that file is first cut
+down by `lib/export/scrub.ts`, on an allow list: widgets become ink, only web
+links and visible comments survive, and resources the page never names are
+dropped. `lib/__tests__/withheldContent.test.ts` searches the output bytes; a
+new route for content to travel gets a case there.
 
 ### Where to make common changes
 
@@ -249,6 +261,12 @@ is open and, on a task page, selects the tool the page is about. Clean URLs
 (`/redact-pdf`) are served by the plugin in development and by nginx's
 `$uri.html` in production. The sitemap is generated from the same list, so a
 new page is one entry in `pages.ts` plus a copy of a stub.
+
+The privacy notice, terms and cookie page are plain files,
+`public/{privacy,terms,cookies}.html`, served at `/privacy`, `/terms` and
+`/cookies` and listed in `src/lib/legalPages.ts`. They describe what the
+code does, so a change to the schema, a cookie, browser storage, retention or
+redaction needs them re-read and their "Last updated" date moved.
 
 `public/robots.txt` and `public/og-image.png` complete the set. The backlink
 from eightmile.co.uk to the tool, and the `/saas` page itself, live in that

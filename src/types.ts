@@ -375,6 +375,12 @@ export interface ElementKind<E extends EditorElement = EditorElement> {
   rotatePage?: (el: E, t: (p: Point) => Point, from: Page, to: Page) => E
   /** elements pinned to native text cannot be dragged */
   pinned?: boolean
+  /** removes what lies beneath it, so its page leaves as a picture */
+  redacts?: boolean
+  /** redraws the document's own text, so on a redacted page it must be pictured */
+  pageText?: boolean
+  /** written as a PDF annotation, which a picture of the page cannot hold */
+  annotation?: boolean
   /** draw order bucket; lower draws first (default 0) */
   layer?: number
 }

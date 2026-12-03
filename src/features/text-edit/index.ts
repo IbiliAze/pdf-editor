@@ -9,6 +9,7 @@ import type { BlockEditElement, EditElement } from './types'
 const editKind: ElementKind<EditElement> = {
   type: 'edit',
   pinned: true,
+  pageText: true,
   layer: 10,
   render: (el, ctx) => createElement(EditCover, { el, ctx }),
   draw: drawEdit,
@@ -21,6 +22,7 @@ const editKind: ElementKind<EditElement> = {
 const blockEditKind: ElementKind<BlockEditElement> = {
   type: 'blockedit',
   pinned: true,
+  pageText: true,
   layer: 10,
   render: (el, ctx) => createElement(BlockEditCover, { el, ctx }),
   draw: drawBlockEdit,

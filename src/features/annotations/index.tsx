@@ -15,6 +15,7 @@ const MIN_DRAG = 4
 const noteKind: ElementKind<NoteElement> = {
   type: 'note',
   layer: 30,
+  annotation: true,
   render: (el, ctx) => <NoteView el={el} ctx={ctx} />,
   draw: drawNote,
   bounds: (el) => ({ x: el.x, y: el.y, w: NOTE_SIZE, h: NOTE_SIZE }),
@@ -28,6 +29,7 @@ const noteKind: ElementKind<NoteElement> = {
 const linkKind: ElementKind<LinkElement> = {
   type: 'link',
   layer: 30,
+  annotation: true,
   render: (el, ctx) => <LinkView el={el} ctx={ctx} />,
   draw: drawLink,
   bounds: (el) => ({ x: el.x, y: el.y, w: el.w, h: el.h }),

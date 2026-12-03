@@ -60,6 +60,15 @@ describe('signing up', () => {
     expect(signup.mock.calls[0][2]).toMatchObject({ marketingOptIn: false })
   })
 
+  it('links the legal pages in a new tab, so an open document is kept', () => {
+    render(<AuthModal />)
+    for (const [name, href] of [['Privacy', '/privacy'], ['Terms', '/terms'], ['Cookies', '/cookies']]) {
+      const link = screen.getByRole('link', { name })
+      expect(link).toHaveAttribute('href', href)
+      expect(link).toHaveAttribute('target', '_blank')
+    }
+  })
+
   it('sends the consent and the tab’s signup source', async () => {
     sessionStorage.setItem('em-pdf-source', 'campaign:sept')
     signup.mockResolvedValue({ user: { ...user(true), verified: false } })

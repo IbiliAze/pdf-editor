@@ -3,6 +3,7 @@ import { pdfjsLib } from '../lib/pdfjs'
 import { createPages } from '../lib/pageModel'
 import { extractFormFields } from '../features/forms/extract'
 import { extractRawItems, groupIntoBlocks, projectLines } from '../lib/textLayer'
+import { unlockRestricted } from '../lib/unlock'
 import type { RawItem } from '../lib/textLayer'
 import { clearEmbeddedFontCache } from '../features/text-edit/embeddedFonts'
 import { clearThumbnailCache } from '../features/pages/Thumbnail'
@@ -65,6 +66,12 @@ export async function loadSource(
       encrypted = true
     } catch {
       throw new PasswordRequiredError(true)
+    }
+  } else {
+    const unlocked = await unlockRestricted(bytes)
+    if (unlocked) {
+      bytes = unlocked
+      encrypted = true
     }
   }
 

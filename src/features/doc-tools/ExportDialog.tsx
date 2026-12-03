@@ -4,6 +4,7 @@ import { useStore } from '../../store'
 import { parsePageRange } from '../../lib/pageModel'
 import { redactedPageIds } from '../redaction'
 import { exportStateOf } from '../../actions/exportPdf'
+import { chooseStrategy } from '../../lib/export/buildPdf'
 import type { ExportOptions } from '../../lib/export/buildPdf'
 
 export interface ExportRequest extends ExportOptions {
@@ -40,6 +41,11 @@ export default function ExportDialog({
   }, [pageIds])
 
   const hasForms = Object.values(formFields).some((f) => f.length)
+
+  const newFile = useMemo(
+    () => !!pageIds.length && chooseStrategy(exportStateOf(), pageIds) === 'rebuild',
+    [pageIds],
+  )
 
   return (
     <Modal
@@ -95,6 +101,13 @@ export default function ExportDialog({
           </label>
         )}
 
+        {newFile && (
+          <p className="hint">
+            This download is written as a new file: bookmarks, attachments and document properties
+            are left behind, and form fields may not stay fillable.
+          </p>
+        )}
+
         <label className="checkline">
           <input type="checkbox" checked={protect} onChange={(e) => setProtect(e.target.checked)} />
           Protect with a password
@@ -123,8 +136,9 @@ export default function ExportDialog({
               {rasterCount} page{rasterCount === 1 ? '' : 's'} will be flattened to an image.
             </strong>
             <p>
-              That is what removes the redacted content from the file. Text on those pages stops
-              being selectable or searchable.
+              That is what removes what is under the boxes. Text on those pages stops being
+              selectable or searchable. The same words anywhere you did not mark stay in the file,
+              so check the download.
             </p>
             <label className="rangeline">
               Quality

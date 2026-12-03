@@ -50,8 +50,13 @@ export default function HelpDialog({ onClose }: { onClose: () => void }) {
       </table>
 
       <p className="hint">
-        Your PDF is opened, edited and written entirely in this browser. Only your email address,
-        your news preference and a record of each download reach the server.
+        Your PDF is opened, edited and written entirely in this browser. If you have an account,
+        the server keeps your account and sign-in details and the file name, page count and size of
+        each download, as the{' '}
+        <a href="/privacy" target="_blank" rel="noopener">
+          privacy notice
+        </a>{' '}
+        sets out.
       </p>
 
       <h4 className="help-heading">About</h4>

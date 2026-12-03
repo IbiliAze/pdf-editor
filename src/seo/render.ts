@@ -1,3 +1,4 @@
+import { LEGAL_PAGES } from '../lib/legalPages'
 import { PAGES, SITE } from './pages'
 import type { PageDef } from './pages'
 
@@ -100,6 +101,12 @@ export function landingHtml(page: PageDef): string {
           Eight Mile PDF is free, built by <a href="${EIGHTMILE}" target="_blank" rel="noopener">Eight Mile</a>,
           a studio that designs websites and builds web apps and SaaS products for businesses.
         </p>
+        <footer class="landing-legal">
+          <nav aria-label="Legal">
+            ${LEGAL_PAGES.map((p) => `<a href="${p.path}">${p.label}</a>`).join('\n            ')}
+          </nav>
+          <p>Eight Mile Ltd, registered in England and Wales, company number 15938227. Registered office: 4 Dereham Road, IG11 9HA, United Kingdom.</p>
+        </footer>
       </div>
     </section>`
 }
@@ -116,6 +123,11 @@ export function renderPage(template: string, page: PageDef): string {
 export function sitemapXml(): string {
   const entries = PAGES.map(
     (p) => `  <url>\n    <loc>${url(p)}</loc>\n    <changefreq>monthly</changefreq>\n    <priority>${p.path === '/' ? '1.0' : '0.8'}</priority>\n  </url>`,
+  )
+  entries.push(
+    ...LEGAL_PAGES.map(
+      (p) => `  <url>\n    <loc>${SITE}${p.path}</loc>\n    <changefreq>yearly</changefreq>\n    <priority>0.3</priority>\n  </url>`,
+    ),
   )
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${entries.join('\n')}\n</urlset>\n`
 }

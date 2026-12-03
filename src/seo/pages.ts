@@ -32,7 +32,7 @@ export interface PageDef {
 
 const PRIVACY: Faq = {
   q: 'Is my PDF uploaded?',
-  a: 'No. The file is opened, edited and written by code running in your browser. Nothing about the document reaches our server: no bytes, no text, no form values. Only your email address, your news preference and a record of each download are stored, and you can delete the account whenever you like.',
+  a: 'No. The file is opened, edited and written by code running in your browser: no bytes, text or form values from it are sent to us. If you have an account we store your email address, a hash of your password, your news preference, where you signed up from, dates and times, the IP address and browser of each sign-in, and the file name, page count and size of each download. Our servers also keep request logs. You can delete the account whenever you like.',
 }
 
 const FREE: Faq = {
@@ -44,7 +44,7 @@ const FEATURES = [
   'Edit text in the original font, on the original baseline',
   'Fill forms, keep them fillable or flatten them',
   'Sign by drawing, typing or uploading a photo',
-  'Redact so the content is gone from the file',
+  'Redact: what you mark is removed from the file, not just covered',
   'Reorder, rotate, insert, extract and split pages',
   'Merge PDFs, add watermarks, page numbers and passwords',
 ]
@@ -59,7 +59,7 @@ export const PAGES: PageDef[] = [
       'Edit text, fill forms, sign, redact, reorder pages and merge PDFs in your browser. Nothing is uploaded. Free, from Eight Mile.',
     h1: 'A free PDF editor that never uploads your file',
     intro:
-      'Open a PDF and edit it here, in your browser. The file stays on your computer from start to finish: nothing is sent to a server, so there is nothing to be leaked, kept or read. Edit text, fill and sign forms, redact, rearrange pages and merge documents, then download the result.',
+      'Open a PDF and edit it here, in your browser. The file stays on your computer from start to finish: its contents are never sent to a server. Edit text, fill and sign forms, redact, rearrange pages and merge documents, then download the result.',
     steps: FEATURES,
     faq: [
       PRIVACY,
@@ -127,7 +127,7 @@ export const PAGES: PageDef[] = [
       'Fillable fields become real inputs. Type, tick, choose, then download a form that is still fillable or flattened. Nothing is uploaded.',
     h1: 'Fill in a PDF form without printing it',
     intro:
-      'Open the form and its fields are detected and turned into real inputs: text boxes, tick boxes, radio buttons and drop-downs. Fill them in, sign if you need to, and download. The result keeps the document’s own form, so whoever receives it can still edit the fields, or you can flatten it so they cannot.',
+      'Open the form and its fields are detected and turned into real inputs: text boxes, tick boxes, radio buttons and drop-downs. Fill them in, sign if you need to, and download. The result keeps the document’s own form, so whoever receives it can still edit the fields, or you can flatten it so they cannot. Merging, removing pages, adding a blank page or redacting writes a new file, in which fields may not stay fillable.',
     steps: [
       'Open the form. Fields appear as inputs over the page.',
       'Type into the fields, tick the boxes and pick from the drop-downs.',
@@ -196,7 +196,7 @@ export const PAGES: PageDef[] = [
       'True redaction: the marked content is removed from the file, not hidden under a box. Find and redact every match at once. Nothing is uploaded.',
     h1: 'Redact a PDF so the content is actually gone',
     intro:
-      'Drawing a black box over text hides it on screen and leaves it in the file, where it can still be selected, searched and copied. Redact here removes it: the page is rendered to an image with the marked areas painted out and written as a new page, so the content is not in the document at all. Find lets you redact every occurrence of a name or number in one go.',
+      'Drawing a black box over text hides it on screen and leaves it in the file, where it can still be selected, searched and copied. Redact here removes it: the page is rendered to an image with the marked areas painted out and written into a new file, so what was under the marks is not in it. Find marks every occurrence it can read of a name or number in one go; check the download for anything it could not.',
     steps: [
       'Open the PDF and choose Redact.',
       'Drag over what must go. Use Find to mark every match of a word at once.',
@@ -206,11 +206,11 @@ export const PAGES: PageDef[] = [
     faq: [
       {
         q: 'How is this different from a black rectangle?',
-        a: 'A rectangle sits on top of the content, which stays in the file. Redaction renders the page without it. After redacting, the text cannot be found by search, copied or recovered by removing a layer.',
+        a: 'A rectangle sits on top of the content, which stays in the file. Redaction renders the page without it. After redacting, what you marked cannot be found by search, copied or recovered by removing a layer. It does not remove the same words anywhere you did not mark.',
       },
       {
         q: 'What is the catch?',
-        a: 'A redacted page becomes an image, so its remaining text is no longer selectable. Pages you do not redact are untouched.',
+        a: 'A redacted page becomes an image, so its remaining text is no longer selectable. Other pages keep their text, but the download is a new file: form fields can no longer be filled, and bookmarks, links within the document, attachments and document properties are left behind.',
       },
       {
         q: 'Is the redacted document sent anywhere?',
@@ -243,7 +243,7 @@ export const PAGES: PageDef[] = [
       },
       {
         q: 'Do forms and bookmarks survive a merge?',
-        a: 'Fillable fields are carried across. Bookmarks and metadata from the inserted files are not kept.',
+        a: 'No. A merged document is written as a new file. What is on the pages comes across, but do not expect fields to stay fillable, and bookmarks, attachments and document properties are not kept.',
       },
       {
         q: 'Can I split one PDF into several?',

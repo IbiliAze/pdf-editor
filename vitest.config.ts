@@ -8,5 +8,7 @@ export default defineConfig({
     setupFiles: ['./src/test/setup.ts'],
     environment: 'node',
     include: ['src/**/*.test.{ts,tsx}'],
+    // Its ES build imports JSON the way a bundler reads it, which Node refuses.
+    server: { deps: { inline: ['@cantoo/pdf-lib'] } },
   },
 })

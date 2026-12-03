@@ -1,5 +1,5 @@
 import { store } from '../store'
-import { buildPdf } from '../lib/export/buildPdf'
+import { buildPdf, chooseStrategy } from '../lib/export/buildPdf'
 import type { ExportOptions, ExportState } from '../lib/export/buildPdf'
 import { blocksByIdOf, linesByIdOf } from '../store/selectors'
 import { commitSession } from '../features/text-edit/session'
@@ -36,8 +36,11 @@ export async function renderPdf(
 ): Promise<ExportResult> {
   commitSession()
   const s = store.get()
-  // Pages whose text was never extracted cannot carry edits, but form fields
-  // and search need them; only what is loaded is required here.
+  // A new file redraws form values from the fields the editor has read, so a
+  // page never scrolled into view has to be read first.
+  const before = exportStateOf()
+  const wanted = opts.pageIds?.length ? opts.pageIds : before.pages.map((p) => p.id)
+  if (chooseStrategy(before, wanted) === 'rebuild') await s.ensureAllPageText()
   const state = exportStateOf()
   const bytes = await buildPdf(state, opts)
   const pageIds = opts.pageIds?.length ? opts.pageIds : state.pages.map((p) => p.id)

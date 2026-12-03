@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import Modal from '../../components/Modal'
 import { useAuth } from './store'
+import { LEGAL_PAGES } from '../../lib/legalPages'
 
 const TITLES: Record<string, string> = {
   signin: 'Sign in',
@@ -59,8 +60,10 @@ export default function AuthModal() {
     <Modal title={TITLES[view]} onClose={close}>
       {pending && view !== 'sent' && (
         <p className="modal-lead">
-          Creating an account unlocks downloads. Your PDF never leaves this browser — only your
-          email address, your news preference and a record of the download are stored.
+          Creating an account unlocks downloads. Your PDF never leaves this browser. We store your
+          email address, a hash of your password, your news preference, where you signed up from,
+          dates and times, the IP address and browser of each sign-in, and the file name, page
+          count and size of each download.
         </p>
       )}
 
@@ -215,6 +218,16 @@ export default function AuthModal() {
           )}
         </div>
       )}
+
+      {/* A new tab, so reading these never loses the open document. */}
+      <p className="auth-legal">
+        {view === 'signup' && <span>By creating an account you agree to the terms.</span>}
+        {LEGAL_PAGES.map((page) => (
+          <a key={page.path} href={page.path} target="_blank" rel="noopener">
+            {page.label}
+          </a>
+        ))}
+      </p>
     </Modal>
   )
 }

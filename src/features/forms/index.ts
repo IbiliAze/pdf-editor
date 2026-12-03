@@ -1,5 +1,5 @@
 import { registerExportPlugin } from '../../lib/export/buildPdf'
-import type { ExportState } from '../../lib/export/buildPdf'
+import type { CleanedPages, ExportState } from '../../lib/export/buildPdf'
 import type { PDFDocument, PDFFont, PDFRadioGroup } from 'pdf-lib'
 import { PDFNull, PDFRef, StandardFonts, rgb } from 'pdf-lib'
 import { drawDisplayText } from '../../lib/export/drawText'
@@ -15,7 +15,9 @@ const asString = (v: FormValue): string =>
  * With the original document in hand the real AcroForm is updated, so the
  * result stays a fillable form. A rebuilt document has no AcroForm to update
  * (copyPages does not bring the catalog across), so the values are drawn as
- * page content instead, which is the same thing a flatten would produce.
+ * page content instead, which is the same thing a flatten would produce. On a
+ * cleaned page the widgets are gone, so every value not yet painted in is
+ * drawn whether or not anything was typed.
  */
 async function applyForms(
   doc: PDFDocument,
@@ -23,14 +25,16 @@ async function applyForms(
   mode: 'inplace' | 'rebuild',
   ctxForPage: (pageId: string) => ExportCtx | null,
   flatten: boolean,
+  cleaned?: CleanedPages,
 ): Promise<void> {
   const touched = Object.keys(state.formValues)
   // Page order matters: radio widgets are matched to pdf-lib's option list by
   // their position in the document.
   const allFields = state.pages.flatMap((p) => state.formFields[p.id] ?? [])
-  if (!touched.length && !flatten) return
+  const asked = touched.length > 0 || flatten
 
   if (mode === 'inplace') {
+    if (!asked) return
     const form = (() => {
       try {
         return doc.getForm()
@@ -82,8 +86,10 @@ async function applyForms(
   let helvetica: PDFFont | null = null
   for (const [pageId, fields] of Object.entries(state.formFields)) {
     const ctx = ctxForPage(pageId)
-    if (!ctx) continue
+    const stripped = !!cleaned?.pageIds.has(pageId)
+    if (!ctx || (!asked && !stripped)) continue
     for (const field of fields) {
+      if (stripped && cleaned?.filled.has(`${pageId}\n${field.name}`)) continue
       const value = currentValue(field, state.formValues)
       if (!helvetica) helvetica = await doc.embedFont(StandardFonts.Helvetica)
       drawField(ctx, field, value, helvetica)

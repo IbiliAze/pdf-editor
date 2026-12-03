@@ -1,5 +1,6 @@
 import { basename, resolve } from 'node:path'
 import type { Plugin } from 'vite'
+import { LEGAL_PAGES } from '../lib/legalPages'
 import { PAGES, pageByFile, pageByPath } from './pages'
 import { renderPage, sitemapXml } from './render'
 
@@ -34,6 +35,7 @@ export function seoPages(): Plugin {
         const path = (req.url ?? '/').split('?')[0].replace(/\/+$/, '')
         const page = path && pageByPath(path)
         if (page) req.url = `/${page.file}${req.url?.slice(path.length) ?? ''}`
+        else if (LEGAL_PAGES.some((p) => p.path === path)) req.url = `${path}.html`
         next()
       })
     },
